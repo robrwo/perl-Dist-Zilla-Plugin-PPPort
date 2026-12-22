@@ -12,10 +12,12 @@ use MooseX::Types::Moose 'Int';
 use MooseX::Types::Perl qw(StrictVersionStr);
 use MooseX::Types::Stringlike 'Stringlike';
 use Devel::PPPort 3.23;
-use Dist::CycloneDX v0.3.0;
 use File::Spec::Functions 'catdir';
 use File::pushd 'pushd';
 use List::Util 'any';
+use SBOM::CycloneDX::Component;
+use SBOM::CycloneDX::ExternalReference;
+use URI::PackageURL;
 
 has style => (
 	is  => 'ro',
@@ -111,14 +113,52 @@ sub prune_files($self) {
 
 sub add_to_bom( $self, $bom ) {
 
-    my $cdx = Dist::CycloneDX->new(
-        name           => 'Devel-PPPort',
-        version        => $Devel::PPPort::VERSION,
-        repository_url => 'www.cpan.org',
+    my $purl = URI::PackageURL->new(
+        type    => 'cpan',
+        name    => 'Devel-PPPort',
+        version => $Devel::PPPort::VERSION,
     );
 
-    $bom->components->add( $cdx->component );
-    $bom->add_dependency( $bom->metadata->component, [ $cdx->component ] );
+    my $component = SBOM::CycloneDX::Component->new(
+        version             => $purl->version,
+        type                => 'library',
+        name                => $purl->name,
+        bom_ref             => join( '@', $purl->name, $purl->version ),
+        group               => 'CPAN',
+        description         => 'Perl/Pollution/Portability',
+        licenses            => [ SBOM::CycloneDX::License->new('Artistic-1.0-Perl OR GPL-1.0-or-later') ],
+        external_references => [
+
+            SBOM::CycloneDX::ExternalReference->new(
+                url  => 'https://github.com/Dual-Life/Devel-PPPort',
+                type => 'vcs',
+            ),
+
+            SBOM::CycloneDX::ExternalReference->new(
+                url  => "https://github.com/Dual-Life/Devel-PPPort/issues",
+                type => 'issue-tracker',
+            ),
+
+            SBOM::CycloneDX::ExternalReference->new(
+                url  => 'mailto:perl-security@perl.org',
+                type => 'security-contact',
+            ),
+
+            SBOM::CycloneDX::ExternalReference->new(
+                url  => 'https://metacpan.org/dist/Devel-PPPort/changes',
+                type => 'release-notes',
+            ),
+
+            SBOM::CycloneDX::ExternalReference->new(
+                url  => 'https://metacpan.org/pod/Devel::PPPort',
+                type => 'documentation',
+            ),
+
+        ],
+    );
+
+    $bom->components->add($component);
+    $bom->add_dependency( $bom->metadata->component, [$component] );
 
 }
 
@@ -160,5 +200,4 @@ gather_files
 register_prereqs
 after_build
 prune_files
-add_to_bom
 =end
